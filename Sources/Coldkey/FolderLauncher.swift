@@ -39,6 +39,7 @@ enum FolderLocation {
             if let bookmark = binding.folderBookmark {
                 url = try URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale)
             } else {
+                guard binding.appPath.hasPrefix("/") else { throw FolderError.unavailable }
                 url = URL(fileURLWithPath: binding.appPath)
             }
             let access = url.startAccessingSecurityScopedResource()
@@ -77,7 +78,7 @@ final class FolderLauncher {
         let folder = URL(fileURLWithPath: resolved.appPath)
         let access = folder.startAccessingSecurityScopedResource()
         defer { if access { folder.stopAccessingSecurityScopedResource() } }
-        let matches = try finder.windows().filter { FolderLocation.canonical($0.folder) == folder }
+        let matches = try finder.windows().filter { FolderLocation.canonical($0.folder).path == folder.path }
         // Prefer the confirmed front window, then front-to-back order and a stable ID tie-breaker.
         if let window = matches.min(by: {
             if $0.isFrontmost != $1.isFrontmost { return $0.isFrontmost }

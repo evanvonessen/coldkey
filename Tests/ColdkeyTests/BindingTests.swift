@@ -124,6 +124,23 @@ final class BindingTests: XCTestCase {
         XCTAssertTrue(reloaded.bindings.isEmpty)
     }
 
+    func testUnreadableBindingsAreNeverOverwrittenByMigrationOrSaving() throws {
+        let suite = "ColdkeyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = Data("[{\"id\":".utf8)
+        for migrated in [false, true] {
+            defaults.set(original, forKey: "bindings")
+            defaults.set(migrated, forKey: "functionRowShortcutAdded")
+            let store = BindingStore(defaults: defaults)
+            XCTAssertThrowsError(try store.ensureFunctionRowShortcut())
+            XCTAssertEqual(defaults.bool(forKey: "functionRowShortcutAdded"), migrated)
+            XCTAssertThrowsError(try store.save([.functionRowDefault()]))
+            XCTAssertEqual(defaults.data(forKey: "bindings"), original)
+            XCTAssertTrue(store.bindings.isEmpty)
+        }
+    }
+
     func testFunctionRowMigrationPreservesExistingCommandF12Binding() throws {
         let suite = "ColdkeyTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -135,7 +152,13 @@ final class BindingTests: XCTestCase {
         let warning = try XCTUnwrap(store.ensureFunctionRowShortcut())
         XCTAssertTrue(warning.contains("Safari"))
         XCTAssertEqual(store.bindings, [existing])
+        XCTAssertEqual(store.functionRowConflictWarning, warning)
+        var replacement = Binding.functionRowDefault()
+        replacement.keyCode = UInt32(kVK_F20); replacement.keyLabel = "F20"
+        try store.save([existing, replacement])
+        XCTAssertNil(store.functionRowConflictWarning)
         try store.save([])
+        XCTAssertNil(store.functionRowConflictWarning)
         let reloaded = BindingStore(defaults: defaults)
         XCTAssertNil(try reloaded.ensureFunctionRowShortcut())
         XCTAssertTrue(reloaded.bindings.isEmpty, "Removing the old binding must not trigger a deferred default")

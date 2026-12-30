@@ -87,6 +87,17 @@ final class FolderLauncherTests: XCTestCase {
         XCTAssertTrue(finder.actions.isEmpty)
     }
 
+    func testMissingAbsolutePathCannotTargetTheWorkingDirectory() {
+        let finder = MockFinder()
+        binding.folderBookmark = nil
+        for path in ["", ".", ".."] {
+            binding.appPath = path
+            XCTAssertThrowsError(try FolderLauncher(finder: finder).run(binding))
+        }
+        XCTAssertEqual(finder.queryCount, 0)
+        XCTAssertTrue(finder.actions.isEmpty)
+    }
+
     func testPermissionsAndFinderFailuresLeaveAllWindowsUntouched() {
         for error in [FolderError.automationRequired, .automationDenied, .finderFailure("Timed out")] {
             let finder = MockFinder(); finder.error = error
@@ -124,6 +135,18 @@ final class FolderLauncherTests: XCTestCase {
         let file = directory.appendingPathComponent("file")
         try Data().write(to: file)
         XCTAssertThrowsError(try FolderLocation.select(file, for: binding))
+    }
+
+    func testFinderWindowUsingSymlinkMatchesExistingFolder() throws {
+        let link = directory.appendingPathComponent("link")
+        let target = directory.appendingPathComponent("target")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let saved = try FolderLocation.select(target, for: binding)
+        let finder = MockFinder()
+        finder.currentWindows = [FinderWindow(id: 7, index: 1, folder: URL(fileURLWithPath: link.path))]
+        _ = try FolderLauncher(finder: finder).run(saved)
+        XCTAssertEqual(finder.actions, [.close(7)])
     }
 
     func testAllCloseOptionCombinationsForFrontAndBackgroundWindowsAfterReload() throws {

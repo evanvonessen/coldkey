@@ -64,34 +64,45 @@ extension Binding {
 }
 
 final class BindingStore {
+    private struct ReadError: LocalizedError {
+        var errorDescription: String? { "ColdKey couldn’t read your saved shortcuts. The original data was left unchanged." }
+    }
     private static let functionRowMigrationKey = "functionRowShortcutAdded"
     private let defaults: UserDefaults
+    private let readError: ReadError?
     private(set) var bindings: [Binding]
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        bindings = defaults.data(forKey: "bindings").flatMap { try? JSONDecoder().decode([Binding].self, from: $0) } ?? []
+        let stored = defaults.object(forKey: "bindings")
+        let decoded = (stored as? Data).flatMap { try? JSONDecoder().decode([Binding].self, from: $0) }
+        readError = stored != nil && decoded == nil ? ReadError() : nil
+        bindings = decoded ?? []
     }
     func save(_ bindings: [Binding]) throws {
+        if let readError { throw readError }
         let data = try JSONEncoder().encode(bindings)
         defaults.set(data, forKey: "bindings")
         self.bindings = bindings
     }
 
+    var functionRowConflictWarning: String? {
+        let shortcut = Binding.functionRowDefault()
+        guard !bindings.contains(where: { $0.targetKind == .functionRow }),
+              let existing = bindings.first(where: { $0.keyCode == shortcut.keyCode && $0.modifiers == shortcut.modifiers }) else {
+            return nil
+        }
+        return "⌘F12 is already assigned to \(existing.name). Add a Function Row shortcut with another key to toggle the function row."
+    }
+
     // Run only at a real app launch, rather than when a store is opened for editing or tests.
     // Remember the first attempt so a deliberately removed or rebound shortcut stays removed.
     func ensureFunctionRowShortcut() throws -> String? {
+        if let readError { throw readError }
         guard !defaults.bool(forKey: Self.functionRowMigrationKey) else { return nil }
-        let shortcut = Binding.functionRowDefault()
-        var warning: String?
-        var updated = bindings
-        if !bindings.contains(where: { $0.targetKind == .functionRow }) {
-            if let existing = bindings.first(where: { $0.keyCode == shortcut.keyCode && $0.modifiers == shortcut.modifiers }) {
-                warning = "⌘F12 is already assigned to \(existing.name). Add a Function Row shortcut with another key to toggle the function row."
-            } else {
-                updated.append(shortcut)
-            }
+        let warning = functionRowConflictWarning
+        if warning == nil && !bindings.contains(where: { $0.targetKind == .functionRow }) {
+            try save(bindings + [.functionRowDefault()])
         }
-        try save(updated)
         defaults.set(true, forKey: Self.functionRowMigrationKey)
         return warning
     }

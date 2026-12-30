@@ -4,10 +4,18 @@ import UniformTypeIdentifiers
 
 final class ShortcutRecorder: NSButton {
     var onRecord: ((UInt32, UInt32, String) -> Void)?
+    private var previousTitle: String?
     override var acceptsFirstResponder: Bool { true }
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
+        guard window?.makeFirstResponder(self) == true, previousTitle == nil else { return }
+        previousTitle = title
         title = "Press shortcut…"
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        if let previousTitle { title = previousTitle }
+        previousTitle = nil
+        return true
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { window?.makeFirstResponder(nil); return }
@@ -24,6 +32,7 @@ final class ShortcutRecorder: NSButton {
     }
     func record(code: UInt32, modifiers: UInt32, label: String) {
         guard ShortcutKey.isValid(keyCode: code, modifiers: modifiers) else { NSSound.beep(); return }
+        previousTitle = nil
         onRecord?(code, modifiers, label)
         window?.makeFirstResponder(nil)
     }
@@ -54,6 +63,7 @@ private final class ShortcutEditorWindow: NSWindow {
 
 final class ShortcutEditor: NSWindowController, NSWindowDelegate {
     private var draft: Binding
+    var bindingID: UUID { draft.id }
     private let targetType = NSSegmentedControl(labels: ["Application", "Folder", "Function Row"], trackingMode: .selectOne, target: nil, action: nil)
     private let appButton = NSButton(title: "Choose Application…", target: nil, action: nil)
     private let recorder = ShortcutRecorder(title: "Record Shortcut", target: nil, action: nil)

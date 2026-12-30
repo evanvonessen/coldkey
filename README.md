@@ -1,10 +1,10 @@
 # ColdKey
 
-[**Download ColdKey.dmg**](dist/ColdKey.dmg?raw=true)
+[**Download ColdKey.dmg**](https://github.com/evanvonessen/coldkey/releases/download/v0.4.4/ColdKey-0.4.4.dmg)
 
 Supports Apple Silicon and Intel Macs running macOS 13 or later. No developer tools are needed to install it.
 
-The download above is **0.4.3 (8)**, with a compact Settings window, a changeable **⌘F12** function-row toggle, daily update checks, and bare **F1–F20** shortcuts.
+**ColdKey 0.4.4 (9)** fixes shortcut conflicts, cancelled recordings, and app and folder matching through symbolic links. It preserves your existing shortcuts and settings.
 
 A tiny, native macOS menu bar app inspired by HotKey. Requires macOS 13 or later.
 
@@ -34,7 +34,7 @@ Upload `dist/ColdKey.dmg` to your website and link directly to that file. Visito
 
 **Signed and notarized by Apple.** Both the app and DMG include validated Apple approval tickets. This release should not require **Open Anyway**; macOS may still display its normal first-open confirmation for an app downloaded from the internet.
 
-The installer and its [SHA-256 checksum](dist/ColdKey.dmg.sha256) are saved in `dist/`. To verify a download, place both files in the same folder and run `shasum -a 256 -c ColdKey.dmg.sha256` there. See the [validation record](dist/VALIDATION.md) for checks and remaining test limits.
+To verify the download, save its [SHA-256 checksum](https://github.com/evanvonessen/coldkey/releases/download/v0.4.4/ColdKey-0.4.4.dmg.sha256) in the same folder as `ColdKey-0.4.4.dmg` and run `shasum -a 256 -c ColdKey-0.4.4.dmg.sha256` there. The same installer is also in [dist/](dist/) with its own checksum file. See the [validation record](dist/VALIDATION.md) for checks and remaining test limits.
 
 ## Build and run
 
@@ -112,10 +112,10 @@ ColdKey uses pinned [Sparkle 2.10.0](https://sparkle-project.org/) for update ve
 After increasing the app version and build number in `scripts/build-app.sh`, build and notarize the DMG using the workflow above, then prepare the signed feed and versioned release asset:
 
 ```sh
-./scripts/prepare-update.sh 0.4.3
+./scripts/prepare-update.sh 0.4.4
 ```
 
-Commit the source, installer, checksum, approval receipts, and signed `updates/appcast.xml`. Publish a GitHub release tagged `v0.4.3` at that commit with `.build/update-v0.4.3/ColdKey-0.4.3.dmg` and its checksum as assets. Keep versioned assets unchanged once published. Publish the assets before advancing `main` to the new feed so the download already exists. Use the new version number in these paths for later releases. Re-run the preparation script after any change to the installer or appcast; editing the signed XML invalidates its signature.
+Commit the source, installer, checksum, approval receipts, and signed `updates/appcast.xml`. Publish a GitHub release tagged `v0.4.4` at that commit with `.build/update-v0.4.4/ColdKey-0.4.4.dmg` and its checksum as assets. Keep versioned assets unchanged once published. Publish the assets before advancing `main` to the new feed so the download already exists. Use the new version number in these paths for later releases. Re-run the preparation script after any change to the installer or appcast; editing the signed XML invalidates its signature.
 
 Version 0.2.0 and earlier need one manual installation of 0.3.0 or later to gain the updater. Future updates preserve your settings and shortcuts. Downloads and installation always require approval; automatic installation and system profiling are disabled. The checkbox controls only scheduled checks and its value persists across launches.
 

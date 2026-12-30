@@ -7,11 +7,17 @@ enum AppLauncher {
 
     static func run(_ binding: Binding, onError: @escaping (String) -> Void) {
         let url = URL(fileURLWithPath: binding.appPath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        guard binding.appPath.hasPrefix("/"), FileManager.default.fileExists(atPath: url.path) else {
             onError("\(binding.name) could not be found. Edit its shortcut and choose the app again.")
             return
         }
-        if let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.standardizedFileURL == url.standardizedFileURL }) {
+        // Launch Services can report the destination of a symlink with a trailing directory slash.
+        let path = url.standardizedFileURL.path
+        let resolvedPath = url.resolvingSymlinksInPath().path
+        if let app = NSWorkspace.shared.runningApplications.first(where: {
+            guard let runningPath = $0.bundleURL?.standardizedFileURL.path else { return false }
+            return runningPath == path || runningPath == resolvedPath
+        }) {
             if shouldHide(binding, isActive: app.isActive, isHidden: app.isHidden) { app.hide() }
             else { app.unhide(); app.activate(options: [.activateIgnoringOtherApps]) }
         } else {

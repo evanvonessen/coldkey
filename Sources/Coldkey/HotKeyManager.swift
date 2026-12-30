@@ -71,13 +71,11 @@ final class HotKeyManager {
 
     func register(_ bindings: [Binding]) -> [String] {
         unregister()
-        var failures: [String] = []
-        for binding in bindings { failures += replace(registrations.map(\.binding) + [binding]) }
-        return failures
+        return replace(bindings, allowPartial: true)
     }
 
-    // Reserve replacements before releasing old keys. Failed changes leave every old reservation intact.
-    func replace(_ bindings: [Binding]) -> [String] {
+    // Edits are atomic. Restoring saved keys can keep each successful reservation independently.
+    func replace(_ bindings: [Binding], allowPartial: Bool = false) -> [String] {
         guard handlerStatus == noErr else { return ["ColdKey could not listen for shortcuts (\(handlerStatus)). Restart the app and try again."] }
         var failures: [String] = []
         var desired: [Registration] = []
@@ -113,7 +111,7 @@ final class HotKeyManager {
                 failures.append("\(binding.name): \(binding.shortcut) could not be reserved exclusively (\(status)). Choose another shortcut or release it in the other app.")
             }
         }
-        guard failures.isEmpty else {
+        guard failures.isEmpty || allowPartial else {
             acquired.forEach { backend.unregister($0.reference) }
             return failures
         }
@@ -122,7 +120,7 @@ final class HotKeyManager {
         registrations = desired
         actions = Dictionary(uniqueKeysWithValues: desired.map { ($0.number, $0.binding.id) })
         pressed.formIntersection(retained)
-        return []
+        return failures
     }
 
     deinit {

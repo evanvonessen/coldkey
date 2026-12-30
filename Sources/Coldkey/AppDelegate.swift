@@ -45,17 +45,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.start()
     }
     private func restoreShortcuts() {
-        // Keep the reserved row chord while independently restoring any available app/folder keys.
-        failures = []
-        var restored = store.bindings.filter { $0.targetKind == .functionRow }
-        failures += hotKeys.replace(restored)
-        for binding in store.bindings where binding.targetKind != .functionRow {
-            let errors = hotKeys.replace(restored + [binding])
-            if errors.isEmpty { restored.append(binding) }
-            failures += errors
-        }
-        refreshFunctionRowShortcut()
+        registerSavedShortcuts(onlyFunctionRow: editor != nil)
         rebuildMenu()
+    }
+    private func registerSavedShortcuts(onlyFunctionRow: Bool) {
+        let bindings = store.bindings.filter { !onlyFunctionRow || $0.targetKind == .functionRow }
+        failures = hotKeys.replace(bindings, allowPartial: true)
+        refreshFunctionRowShortcut()
+    }
+    private func saveShortcuts(_ bindings: [Binding]) throws {
+        try store.save(bindings)
+        if migrationWarning != nil { migrationWarning = store.functionRowConflictWarning }
     }
     private func refreshFunctionRowShortcut() {
         functionRowShortcut.configure(store.bindings.first { $0.targetKind == .functionRow && hotKeys.registeredIDs.contains($0.id) })
@@ -120,17 +120,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             folderActionInProgress = true
             FinderAutomation.checkPermission { [weak self] permission in
                 guard let self else { return }
+                // A pending request belongs only to the folder and close options that triggered it.
+                guard self.store.bindings.contains(binding) else { self.folderActionInProgress = false; return }
                 do {
                     try permission.get()
                     defer { self.folderActionInProgress = false }
-                    // The binding may have been edited or removed while permission was checked.
-                    guard let current = self.store.bindings.first(where: { $0.id == id }), current.targetKind == .folder else { return }
-                    let updated = try self.folders.run(current)
-                    if updated != current {
-                        try self.store.save(self.store.bindings.map { $0.id == id ? updated : $0 })
+                    let updated = try self.folders.run(binding)
+                    if updated != binding {
+                        try self.saveShortcuts(self.store.bindings.map { $0.id == id ? updated : $0 })
                         self.rebuildMenu()
                     }
-                } catch FolderError.automationRequired { self.requestFinderPermission(for: id) }
+                } catch FolderError.automationRequired { self.requestFinderPermission(for: binding) }
                 catch FolderError.automationDenied { self.folderActionInProgress = false; self.showFinderPermissionSettings() }
                 catch { self.folderActionInProgress = false; self.showError(error.localizedDescription) }
             }
@@ -138,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         AppLauncher.run(binding) { [weak self] error in self?.showError(error) }
     }
-    private func requestFinderPermission(for id: UUID) {
+    private func requestFinderPermission(for binding: Binding) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Allow ColdKey to control Finder?"
@@ -148,7 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FinderAutomation.checkPermission(askUser: true) { [weak self] result in
             guard let self else { return }
             self.folderActionInProgress = false
-            do { try result.get(); self.launch(id) }
+            guard self.store.bindings.contains(binding) else { return }
+            do { try result.get(); self.launch(binding.id) }
             catch { self.showError(error.localizedDescription) }
         }
     }
@@ -171,13 +172,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func removeShortcut(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
-        do { try store.save(store.bindings.filter { $0.id != id }); restoreShortcuts() }
+        do {
+            try saveShortcuts(store.bindings.filter { $0.id != id })
+            if let editor, editor.bindingID == id { editor.close() }
+            else { restoreShortcuts() }
+        }
         catch { showError(error.localizedDescription) }
     }
     private func openEditor(_ binding: Binding?) {
         if let editor { editor.showWindow(nil); NSApp.activate(ignoringOtherApps: true); return }
         // Keep the function-row chord reserved even while another shortcut is being recorded.
-        _ = hotKeys.replace(store.bindings.filter { $0.targetKind == .functionRow })
+        registerSavedShortcuts(onlyFunctionRow: true)
         let controller = ShortcutEditor(binding: binding)
         var saved = false
         controller.onSave = { [weak self] draft in
@@ -202,19 +207,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if store.bindings.contains(where: { draft.conflicts(with: $0) }) { return "That shortcut is already assigned." }
         var bindings = store.bindings.filter { $0.id != draft.id }; bindings.append(draft)
-        let errors = hotKeys.replace(bindings)
+        // Only the edit must succeed. An unrelated unavailable shortcut stays saved for later.
+        let active = hotKeys.registeredIDs
+        let errors = hotKeys.replace(bindings.filter { $0.id == draft.id || active.contains($0.id) })
         guard errors.isEmpty else {
-            _ = hotKeys.replace(store.bindings.filter { $0.targetKind == .functionRow })
+            registerSavedShortcuts(onlyFunctionRow: true)
             return errors.joined(separator: "\n")
         }
         do {
-            try store.save(bindings)
+            try saveShortcuts(bindings)
             // Hold successful registrations through save/close instead of releasing and reclaiming them.
-            failures = []
-            refreshFunctionRowShortcut()
+            registerSavedShortcuts(onlyFunctionRow: false)
             return nil
         } catch {
-            _ = hotKeys.replace(store.bindings.filter { $0.targetKind == .functionRow })
+            registerSavedShortcuts(onlyFunctionRow: true)
             return error.localizedDescription
         }
     }

@@ -84,6 +84,35 @@ final class ShortcutEditorTests: XCTestCase {
         XCTAssertEqual(recordCount, 0)
     }
 
+    func testCancellingRecordingRestoresTitleAndPreservesThePreviousShortcut() throws {
+        _ = NSApplication.shared
+        let original = Binding.functionRowDefault()
+        let editor = ShortcutEditor(binding: original)
+        defer { editor.close() }
+        let window = try XCTUnwrap(editor.window)
+        let content = try XCTUnwrap(window.contentView)
+        let recorder = try XCTUnwrap(recorder(in: content))
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        recorder.mouseDown(with: click)
+        recorder.mouseDown(with: click)
+        recorder.keyDown(with: try keyEvent(code: kVK_Escape))
+        XCTAssertEqual(recorder.title, original.shortcut)
+        recorder.mouseDown(with: click)
+        window.makeFirstResponder(nil)
+        XCTAssertEqual(recorder.title, original.shortcut)
+        recorder.mouseDown(with: click)
+        recorder.keyDown(with: try keyEvent(code: kVK_F11))
+        XCTAssertEqual(recorder.title, "F11")
+        recorder.mouseDown(with: click)
+        recorder.keyDown(with: try keyEvent(code: kVK_Escape))
+        XCTAssertEqual(recorder.title, "F11")
+        var saved: Binding?
+        editor.onSave = { saved = $0; return nil }
+        try XCTUnwrap(button("Save", in: content)).performClick(nil)
+        XCTAssertEqual(saved?.shortcut, "F11")
+    }
+
     func testEditorSavesRecordedBareFunctionKeyForApplicationsAndFolders() throws {
         _ = NSApplication.shared
         for kind in [Binding.TargetKind.application, .folder] {

@@ -13,6 +13,16 @@ final class AppLauncherTests: XCTestCase {
         XCTAssertFalse(AppLauncher.shouldHide(binding(), isActive: false, isHidden: true))
     }
 
+    func testMissingOrRelativeApplicationPathIsRejectedBeforeLaunch() {
+        for path in ["", ".", "/Applications/\(UUID().uuidString).app"] {
+            var target = binding()
+            target.appPath = path
+            var error: String?
+            AppLauncher.run(target) { error = $0 }
+            XCTAssertTrue(error?.contains("could not be found") == true)
+        }
+    }
+
     func testOriginalOptionOnlyHidesFrontmostApp() {
         XCTAssertTrue(AppLauncher.shouldHide(binding(original: true), isActive: true, isHidden: false))
         XCTAssertFalse(AppLauncher.shouldHide(binding(original: true), isActive: false, isHidden: false))

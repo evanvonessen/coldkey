@@ -95,6 +95,49 @@ final class HotKeyManagerTests: XCTestCase {
         XCTAssertEqual(manager.handle(try XCTUnwrap(backend.requests.first).id, kind: down), OSStatus(eventNotHandledErr))
     }
 
+    func testUnavailableFunctionRowDoesNotBlockOtherShortcutsAtLaunch() throws {
+        _ = NSApplication.shared
+        let suite = "ColdkeyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = BindingStore(defaults: defaults)
+        let app = binding(), folder = binding(code: 3, kind: .folder)
+        try store.save([app, folder])
+        let backend = MockHotKeys()
+        let row = Binding.functionRowDefault()
+        backend.failingCodes = [row.keyCode]
+        let manager = HotKeyManager(backend: backend, installHandler: false)
+        let delegate = AppDelegate(store: store, hotKeys: manager)
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        XCTAssertEqual(manager.registeredIDs, [app.id, folder.id])
+        XCTAssertEqual(backend.requests.filter { $0.code == row.keyCode }.count, 1)
+        XCTAssertEqual(store.bindings, [app, folder, row])
+    }
+
+    func testUnavailableSavedShortcutDoesNotPreventSavingOrFixingOtherKeys() throws {
+        let suite = "ColdkeyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = BindingStore(defaults: defaults)
+        let blocked = binding(), folder = binding(code: 3, kind: .folder)
+        try store.save([blocked])
+        let backend = MockHotKeys()
+        backend.failingCodes = [blocked.keyCode, 4]
+        let manager = HotKeyManager(backend: backend, installHandler: false)
+        let delegate = AppDelegate(store: store, hotKeys: manager)
+        XCTAssertNil(delegate.saveBinding(folder))
+        XCTAssertEqual(manager.registeredIDs, [folder.id])
+        XCTAssertEqual(BindingStore(defaults: defaults).bindings, [blocked, folder])
+        var draft = blocked
+        draft.keyCode = 4
+        XCTAssertNotNil(delegate.saveBinding(draft))
+        XCTAssertEqual(BindingStore(defaults: defaults).bindings, [blocked, folder])
+        draft.keyCode = 5
+        XCTAssertNil(delegate.saveBinding(draft))
+        XCTAssertEqual(manager.registeredIDs, [draft.id, folder.id])
+        XCTAssertEqual(BindingStore(defaults: defaults).bindings, [folder, draft])
+    }
+
     func testUnsafeModifierCombinationsAreRejectedWithoutRegistration() {
         let backend = MockHotKeys()
         let manager = HotKeyManager(backend: backend, installHandler: false)
